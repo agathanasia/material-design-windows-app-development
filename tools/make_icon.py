@@ -13,4 +13,4 @@ from mc.ui.widgets import app_icon  # noqa: E402
 app = QApplication([])
 if not app_icon().pixmap(256, 256).save(str(ROOT / "app.ico"), "ICO"):
     sys.exit("Не удалось создать app.ico")
-print("app.ico создан")
+print("app.ico created")
