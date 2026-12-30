@@ -1,0 +1,60 @@
+name: Build EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # кнопка «Run workflow»
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Generate icon
+        run: python tools/make_icon.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Build EXE
+        run: pyinstaller --noconfirm --clean MaterialControl.spec
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\MaterialControl.exe -ArgumentList '--selftest' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'EXE не завершил самопроверку за 90 с' }
+          Get-Content "$env:APPDATA\MaterialControl\logs\app.log" -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Самопроверка не пройдена, код $($p.ExitCode)" }
+
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\MaterialControl.exe -Algorithm SHA256).Hash
+          "$hash  MaterialControl.exe" | Set-Content dist\SHA256.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: MaterialControl-windows
+          path: dist/
+          if-no-files-found: error
